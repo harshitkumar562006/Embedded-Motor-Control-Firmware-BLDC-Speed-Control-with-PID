@@ -1,0 +1,9 @@
+# Renode script: run the simulation firmware (SIM_LOOPBACK=1) on an STM32F4 Discovery model.
+# NOTE: written for Renode's standard stm32f4_discovery platform; check the platform path for your Renode version.
+# Build first:  make target-sim
+mach create "bldc"
+machine LoadPlatformDescription @platforms/boards/stm32f4_discovery-kit.repl
+sysbus LoadELF @build/bldc_sim.elf
+showAnalyzer sysbus.usart2
+logLevel 3
+start
