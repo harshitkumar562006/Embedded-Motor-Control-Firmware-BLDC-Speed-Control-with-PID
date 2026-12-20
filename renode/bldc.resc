@@ -1,0 +1,13 @@
+:name: BLDC PID closed loop - nominal run (0 -> 1000 -> 2000 rpm)
+:description: runs build/bldc.elf on a simulated STM32F407 Discovery together with the motor plant.
+:usage: from the PROJECT ROOT:  renode --disable-xwt --console renode/bldc.resc
+
+$scenario="nominal"
+include @renode/common.resc
+include @renode/profile.resc
+
+emulation RunFor "2.1"
+
+prof_report @renode/plant.py
+python "print 'executed instructions:', monitor.Machine['sysbus.cpu'].ExecutedInstructions"
+quit

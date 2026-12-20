@@ -1,0 +1,6 @@
+
+BOOT bldc-pid-stm32
+t=1s set=1000 rpm=1000 mA=214 duty_pm=228 fault=0 | loop cyc last=168 avg=168 max=168 load_x0.01%=10
+t=2s set=2000 rpm=0 mA=0 duty_pm=0 fault=1 | loop cyc last=126 avg=147 max=168 load_x0.01%=8
+FAULT: over-current latched, trip mA=18222
+BUTTON: fault reset requested

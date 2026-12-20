@@ -1,0 +1,12 @@
+Comparison: Renode closed loop (real firmware) vs reference model
+Reference CSV source: C:/Users/Asus/Downloads/bldc-pid-stm32/bldc-pid-stm32/simulink/simulink_ref.csv
+
+                           rise 10-90    overshoot  settling 2%
+reference (Simulink/Python)      0.069 s       1.76 %      0.104 s   (step 0->1000 rpm)
+reference (Simulink/Python)      0.069 s       1.76 %      0.104 s   (step 1000->2000 rpm)
+Renode (firmware)               0.069 s       1.76 %      0.104 s   (step 0->1000 rpm)
+Renode (firmware)               0.069 s       1.76 %      0.104 s   (step 1000->2000 rpm)
+
+speed difference   Renode - reference: max |d| = 0.06 rpm, RMS = 0.027 rpm
+current difference Renode - reference: max |d| = 0.017 A,  RMS = 0.0014 A
+peak current: reference 11.00 A, Renode 11.00 A (limit 15.0 A)

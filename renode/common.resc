@@ -1,0 +1,52 @@
+:name: shared set-up for all BLDC scenarios (included by bldc.resc, stall.resc, watchdog.resc)
+:description: builds the machine, adds the motor plant, loads the firmware.
+:usage: do not run directly; run one of the scenario scripts from the PROJECT ROOT.
+
+# Renode runs from its own install folder, so relative paths do not point into this project.
+# This small helper receives the ABSOLUTE path of plant.py (Renode expands @renode/... for us),
+# works out the project folder from it, and then
+#   1. tells plant.py where to write its CSV log (environment variable BLDC_LOG),
+#   2. adds the plant peripheral to the machine,
+#   3. makes Renode save everything the firmware prints on USART2 to a text file.
+python """
+import os
+def mc_bldc_setup(plant_path, scenario):
+    plant_path = str(plant_path).lstrip('@').replace(chr(92), '/')
+    proj = os.path.dirname(os.path.dirname(plant_path))
+    res = proj + '/results'
+    if not os.path.isdir(res):
+        os.makedirs(res)
+    os.environ['BLDC_LOG'] = res + '/renode_raw_' + str(scenario) + '.csv'
+    q3 = chr(34) * 3                      # three double quotes (cannot be typed inside this block)
+    dq = chr(34)
+    desc = ('machine LoadPlatformDescriptionFromString ' + q3 + '\n'
+            + 'plant: Python.PythonPeripheral @ sysbus 0x50070000\n'
+            + '    size: 0x100\n'
+            + '    initable: true\n'
+            + '    filename: ' + dq + plant_path + dq + '\n' + q3)
+    monitor.Parse(desc)
+    uart_log = res + '/renode_uart_' + str(scenario) + '.log'
+    if os.path.exists(uart_log):
+        os.remove(uart_log)                 # otherwise Renode renames the old file to .log.1
+    monitor.Parse('sysbus.usart2 CreateFileBackend @' + res + '/renode_uart_' + str(scenario) + '.log true')
+    print 'BLDC setup: log =', os.environ['BLDC_LOG']
+"""
+
+$bin?=@build/bldc.elf
+$scenario?="nominal"
+
+mach create "bldc"
+machine LoadPlatformDescription @renode/stm32f407_bldc.repl
+bldc_setup @renode/plant.py $scenario
+sysbus LoadELF $bin
+
+# When the watchdog (or anything else) resets the machine, Renode runs this macro:
+# reload the firmware so the CPU restarts from the reset vector, like a real reset.
+macro reset
+"""
+    sysbus LoadELF $bin
+"""
+
+# Renode has no pipeline/timing model: it executes a fixed number of instructions per
+# second.  168 MIPS ~ one instruction per clock at 168 MHz (see README "Profiling").
+cpu PerformanceInMips 168

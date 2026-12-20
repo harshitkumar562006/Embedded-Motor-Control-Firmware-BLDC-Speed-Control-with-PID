@@ -1,0 +1,53 @@
+:name: instruction-count profiling of the control ISR
+:description: counts CPU instructions executed between the start of TIM2_IRQHandler and the call
+:             to sensors_sim_log (the simulation-only log write), using Renode CPU hooks.
+:             Included by bldc.resc after common.resc.  Result: results/renode_profile.txt
+
+python """
+P = {'start': 0, 'n': 0, 'sum': 0, 'max': 0, 'min': 10**9, 'rec_start': 0, 'rec_sum': 0}
+
+def prof_enter():
+    P['start'] = monitor.Machine['sysbus.cpu'].ExecutedInstructions
+
+def prof_rec_enter():
+    P['rec_start'] = monitor.Machine['sysbus.cpu'].ExecutedInstructions
+
+def prof_exit():
+    now = monitor.Machine['sysbus.cpu'].ExecutedInstructions
+    d = now - P['start']
+    P['n'] += 1
+    P['sum'] += d
+    P['rec_sum'] += now - P['rec_start']
+    P['max'] = max(P['max'], d)
+    P['min'] = min(P['min'], d)
+
+# CPU hooks run in a separate Python scope; putting the functions into __builtin__ makes them visible there.
+import __builtin__
+__builtin__.prof_enter = prof_enter
+__builtin__.prof_rec_enter = prof_rec_enter
+__builtin__.prof_exit = prof_exit
+
+def mc_prof_install():
+    bus = monitor.Machine.SystemBus
+    a_isr = list(bus.GetLookup().GetSymbolsByName('TIM2_IRQHandler'))[0].Start.RawValue
+    a_rec = list(bus.GetLookup().GetSymbolsByName('profile_record'))[0].Start.RawValue
+    a_log = list(bus.GetLookup().GetSymbolsByName('sensors_sim_log'))[0].Start.RawValue
+    dq = chr(34)
+    monitor.Parse('sysbus.cpu AddHook %d %sprof_enter()%s' % (a_isr, dq, dq))
+    monitor.Parse('sysbus.cpu AddHook %d %sprof_rec_enter()%s' % (a_rec, dq, dq))
+    monitor.Parse('sysbus.cpu AddHook %d %sprof_exit()%s' % (a_log, dq, dq))
+
+def mc_prof_report(anchor):
+    # anchor = any existing file in renode/ (gives us the absolute project path)
+    import os
+    anchor = str(anchor).lstrip('@').replace(chr(92), '/')
+    path = os.path.dirname(os.path.dirname(anchor)) + '/results/renode_profile.txt'
+    n = max(P['n'], 1)
+    f = open(path, 'w')
+    f.write('control ISR instruction count (Renode, simulated estimate)\n')
+    f.write('calls=%d min=%d avg=%.2f max=%d\n' % (P['n'], P['min'], float(P['sum']) / n, P['max']))
+    f.write('of which profile_record + return path to the log call: avg=%.2f\n' % (float(P['rec_sum']) / n))
+    f.close()
+    print open(path).read()
+"""
+prof_install

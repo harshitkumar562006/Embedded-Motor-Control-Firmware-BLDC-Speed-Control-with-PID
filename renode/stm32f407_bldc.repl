@@ -1,0 +1,25 @@
+// Platform additions for the BLDC project: STM32F4 Discovery + DWT + motor plant.
+using "platforms/boards/stm32f4_discovery.repl"
+
+// The stock file says "cortex-m4" (no FPU). Our firmware is built for the M4F (hard-float).
+cpu:
+    cpuType: "cortex-m4f"
+
+// Renode's timers have a fixed input clock. Real chip: TIM1 clock = 168 MHz, TIM2 clock = 84 MHz
+// (see clock_init() in src/clock.c).  Tell Renode, otherwise our 1 kHz tick would not be 1 kHz.
+timer1:
+    frequency: 168000000
+
+// Measured: with 84 MHz Renode's TIM2 ticks every 0.999 ms (its model counts ARR ticks, the real
+// chip counts ARR+1).  83.916 MHz makes it exactly 1.000 ms.  Only a Renode correction;
+// the firmware (PSC=83, ARR=999) is correct for the real chip.
+timer2:
+    frequency: 83916000
+
+// Cortex-M cycle counter (CYCCNT) for profiling. Not in the stock STM32F4 description.
+dwt: Miscellaneous.DWT @ sysbus 0xE0001000
+    frequency: 168000000
+
+// The simulated motor ("plant", renode/plant.py) is added by common.resc at 0x50070000.
+// (0x50000000 is NOT used because it is the USB OTG FS block of the real STM32F407;
+//  0x50070000 is in the reserved part of the memory map.)

@@ -1,0 +1,3 @@
+control ISR instruction count (Renode, simulated estimate)
+calls=2099 min=202 avg=203.43 max=205
+of which profile_record + return path to the log call: avg=16.00

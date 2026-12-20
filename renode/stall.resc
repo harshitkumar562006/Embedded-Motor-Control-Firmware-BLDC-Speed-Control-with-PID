@@ -1,0 +1,19 @@
+:name: BLDC PID - over-current fault demo (injected rotor stall)
+:description: stall at 1.5 s -> over-current latch -> duty 0; stall removed at 1.8 s (fault stays latched);
+:             user button pressed at 2.0 s = explicit reset -> profile restarts.
+:usage: from the PROJECT ROOT:  renode --disable-xwt --console renode/stall.resc
+
+$scenario="stall"
+include @renode/common.resc
+
+emulation RunFor "1.5"
+sysbus WriteDoubleWord 0x50070008 1      # plant CTRL register: bit0 = STALL (rotor locked)
+emulation RunFor "0.3"
+sysbus WriteDoubleWord 0x50070008 0      # stall removed - the fault must STAY latched
+emulation RunFor "0.2"
+sysbus.gpioPortA.UserButton Press                         # board user button (PA0) = explicit fault reset
+emulation RunFor "0.02"
+sysbus.gpioPortA.UserButton Release
+emulation RunFor "0.98"
+
+quit

@@ -1,48 +1,73 @@
-CC      ?= gcc
-CFLAGS  ?= -O2 -Wall -Wextra -std=c11
-CTRL    := src/control/pid.c src/control/motor_ctrl.c
-SIM     := src/sim/bldc_model.c
+# Makefile - builds the STM32F407 firmware with the Arm GNU toolchain.
+#   make            build build/bldc.elf (+ .bin, .map) and print the size
+#   make clean      delete build/
+#   make adc-check  also compile the hardware-ADC variant (proves adc.c is used correctly)
+#   make test       build and run the PC host test (see host_test/)
+#   make renode     run the closed loop in Renode (needs Renode installed, see README)
 
-.PHONY: all sim test plot clean target target-sim
-all: sim test
+PREFIX  ?= arm-none-eabi-
+CC       = $(PREFIX)gcc
+OBJCOPY  = $(PREFIX)objcopy
+SIZE     = $(PREFIX)size
 
-build:
-	mkdir -p build results
+BUILD    = build
+SRCS     = main.c pid.c control.c fault.c pwm.c adc.c timer.c uart.c watchdog.c \
+           profile.c sensors.c clock.c startup.c
+OBJS     = $(addprefix $(BUILD)/,$(SRCS:.c=.o))
 
-sim: build
-	$(CC) $(CFLAGS) -o build/sim src/sim/sim_main.c $(CTRL) $(SIM) -lm
-	./build/sim nominal > results/nominal.csv
-	./build/sim stall   > results/stall.csv
+# -mcpu/-mfpu/-mfloat-abi : Cortex-M4 with hardware single-precision FPU
+# -Wall -Wextra           : turn on (almost) all warnings; we want zero
+CPUFLAGS = -mcpu=cortex-m4 -mthumb -mfloat-abi=hard -mfpu=fpv4-sp-d16
+CFLAGS   = $(CPUFLAGS) -std=c11 -O2 -g -Wall -Wextra \
+           -ffunction-sections -fdata-sections -ffreestanding \
+           -DSTM32F407xx -DSIM_PLANT $(EXTRA_CFLAGS) \
+           -MMD -MP \
+           -Isrc -Ithird_party/cmsis
+LDFLAGS  = $(CPUFLAGS) -T src/linker.ld -nostartfiles -nostdlib \
+           -Wl,--gc-sections -Wl,-Map=$(BUILD)/bldc.map
+LDLIBS   = -lgcc
 
-test: build
-	$(CC) $(CFLAGS) -o build/tests tests/test_main.c $(CTRL) $(SIM) -lm
-	./build/tests
+all: $(BUILD)/bldc.elf $(BUILD)/bldc.bin
+	$(SIZE) $(BUILD)/bldc.elf
 
-plot: sim
-	python3 scripts/plot_sim.py
+$(BUILD)/%.o: src/%.c | $(BUILD)
+	$(CC) $(CFLAGS) -c $< -o $@
 
-# ---- Cortex-M4 firmware (needs arm-none-eabi-gcc) ----
-ARM      := arm-none-eabi-
-ARCH     := -mcpu=cortex-m4 -mthumb -mfloat-abi=hard -mfpu=fpv4-sp-d16
-TFLAGS   := $(ARCH) -Os -g -Wall -Wextra -ffreestanding -fno-builtin -ffunction-sections -fdata-sections
-LDFLAGS  := $(ARCH) -nostartfiles -nostdlib -T src/target/stm32f407.ld -Wl,--gc-sections -Wl,-Map=build/fw.map
-TSRC     := src/target/startup.c src/target/main_target.c $(CTRL) $(SIM)
+$(BUILD)/bldc.elf: $(OBJS) src/linker.ld
+	$(CC) $(LDFLAGS) $(OBJS) $(LDLIBS) -o $@
 
-# Real hardware build: reads TIM3 encoder + ADC1 current sense, drives TIM1 PWM
-target: build
-	$(ARM)gcc $(TFLAGS) -DSIM_LOOPBACK=0 $(TSRC) $(LDFLAGS) -o build/bldc_hw.elf
-	$(ARM)size build/bldc_hw.elf
+$(BUILD)/bldc.bin: $(BUILD)/bldc.elf
+	$(OBJCOPY) -O binary $< $@
 
-# Simulation build for Renode/QEMU: plant model runs inside the firmware, telemetry on USART2
-target-sim: build
-	$(ARM)gcc $(TFLAGS) -DSIM_LOOPBACK=1 $(TSRC) $(LDFLAGS) -o build/bldc_sim.elf
-	$(ARM)size build/bldc_sim.elf
+$(BUILD):
+	mkdir -p $(BUILD)
 
 clean:
-	rm -rf build
+	rm -rf $(BUILD) build_wdg build_hwadc
+	$(MAKE) -C host_test clean
 
-# Run the simulation firmware in QEMU (USART2 = 2nd serial port on netduinoplus2); needs qemu-system-arm
-qemu: target-sim
-	timeout 15 qemu-system-arm -M netduinoplus2 -kernel build/bldc_sim.elf -nographic \
-	  -serial null -serial stdio -monitor none | tr -d '\r' | grep -v DONE > results/qemu_telemetry.csv
-	python3 scripts/compare_fw_sim.py
+adc-check:
+	$(MAKE) BUILD=build_hwadc EXTRA_CFLAGS=-DUSE_HW_ADC all
+	rm -rf build_hwadc
+
+# firmware variant whose main loop "hangs" after 1000 ticks, to demonstrate the watchdog
+wdg-demo-build:
+	$(MAKE) BUILD=build_wdg EXTRA_CFLAGS=-DDEMO_WDG_HANG_MS=1000u all
+
+test:
+	$(MAKE) -C host_test run
+
+# Needs Renode; see README. Runs from the project root so result paths work.
+renode: all
+	renode --disable-xwt --console renode/bldc.resc
+
+renode-stall: all
+	renode --disable-xwt --console renode/stall.resc
+
+renode-wdg: wdg-demo-build
+	renode --disable-xwt --console renode/watchdog.resc
+
+# pick up header dependencies (.d files written by -MMD), so editing a .h rebuilds the .c files
+-include $(OBJS:.o=.d)
+
+.PHONY: all clean adc-check wdg-demo-build test renode renode-stall renode-wdg

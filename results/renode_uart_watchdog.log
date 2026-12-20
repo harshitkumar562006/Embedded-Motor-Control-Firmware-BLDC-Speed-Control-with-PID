@@ -1,0 +1,5 @@
+
+BOOT bldc-pid-stm32
+DEMO: main loop hung, no more watchdog kicks
+
+BOOT bldc-pid-stm32

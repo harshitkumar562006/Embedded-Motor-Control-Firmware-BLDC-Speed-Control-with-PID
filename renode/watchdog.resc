@@ -1,0 +1,12 @@
+:name: BLDC PID - watchdog demo
+:description: firmware built with -DDEMO_WDG_HANG_MS=1000 stops kicking the watchdog after 1 s;
+:             the IWDG must reset the chip (a second BOOT line appears in the UART log).
+:usage: make wdg-demo-build ; then from the PROJECT ROOT:  renode --disable-xwt --console renode/watchdog.resc
+
+$scenario="watchdog"
+$bin=@build_wdg/bldc.elf
+include @renode/common.resc
+
+emulation RunFor "1.6"
+
+quit
